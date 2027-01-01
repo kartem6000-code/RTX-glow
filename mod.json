@@ -1,0 +1,18 @@
+{
+  "geode": "6.0.0",
+  "gd": { "win": "2.2091", "android": "2.2091" },
+  "version": "v1.0.0",
+  "id": "me.rtx-glow",
+  "name": "RTX Glow",
+  "developer": "me",
+  "description": "Экранный шейдер: мягкое свечение и преломления.",
+  "settings": {
+    "enabled": { "type": "bool", "name": "Включить", "default": true },
+    "intensity": { "type": "float", "name": "Сила свечения", "default": 0.9, "min": 0.0, "max": 3.0, "control": { "slider": true } },
+    "threshold": { "type": "float", "name": "Порог яркости", "description": "Чем меньше, тем больше объектов светится", "default": 0.55, "min": 0.0, "max": 0.95, "control": { "slider": true } },
+    "radius": { "type": "float", "name": "Радиус свечения", "default": 1.0, "min": 0.2, "max": 3.0, "control": { "slider": true } },
+    "refraction": { "type": "float", "name": "Преломление", "default": 0.35, "min": 0.0, "max": 2.0, "control": { "slider": true } },
+    "aberration": { "type": "float", "name": "Хроматическая аберрация", "default": 0.25, "min": 0.0, "max": 2.0, "control": { "slider": true } },
+    "saturation": { "type": "float", "name": "Насыщенность", "default": 1.1, "min": 0.0, "max": 2.0, "control": { "slider": true } }
+  }
+}
