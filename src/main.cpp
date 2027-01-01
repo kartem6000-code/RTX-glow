@@ -164,8 +164,8 @@ public:
 };
 
 class $modify(PlayLayer) {
-    bool init(GJGameLevel* level, bool useReplay, bool dontCreateObjects) {
-        if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
+    bool init(GJGameLevel* level, bool dontCreateObjects) {
+        if (!PlayLayer::init(level, dontCreateObjects)) return false;
         if (auto glow = GlowNode::create()) {
             // под интерфейсом, поверх уровня
             int z = m_uiLayer ? m_uiLayer->getZOrder() - 1 : 1000;
