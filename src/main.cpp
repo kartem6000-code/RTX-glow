@@ -173,7 +173,7 @@ static void makeTexture(GLuint& tex, int w, int h) {
 }
 
 class GlowNode : public CCNode {
-    static constexpr int LEVELS = 7;
+    static constexpr int LEVELS = 5;
     CCGLProgram* m_bright = nullptr;
     CCGLProgram* m_blur = nullptr;
     CCGLProgram* m_streak = nullptr;
