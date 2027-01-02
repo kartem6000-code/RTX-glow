@@ -105,7 +105,7 @@ void main() {
         texture2D(u_tex, uv - ca).b);
     col = clamp(mix(vec3(luma(col)), col, u_saturation), 0.0, 1.0);
     vec3 light = texture2D(u_glow, uv).rgb * u_intensity * 1.4;
-    light += texture2D(u_flare, v_uv).rgb * vec3(0.35, 0.55, 1.0) * u_flareAmount * 3.0;
+    light += texture2D(u_flare, v_uv).rgb * u_flareAmount * 2.0;
     gl_FragColor = vec4(1.0 - (1.0 - col) * exp(-light), 1.0);
 }
 )";
