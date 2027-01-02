@@ -362,7 +362,7 @@ public:
         ccGLBindTexture2D(m_scene);
         setStep(p, 1.f / m_width, 1.f / m_height);
         set(p, "u_intensity", setting("intensity"));
-        set(p, "u_refraction", Mod::get()->getSettingValue<bool>("refraction-enabled") ? setting("refraction") : 0.f);
+        set(p, "u_refraction", 0.f);
         set(p, "u_sharpSize", setting("sharp-size"));
         set(p, "u_aberration", setting("aberration"));
         set(p, "u_saturation", setting("saturation"));
