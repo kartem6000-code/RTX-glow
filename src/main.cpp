@@ -74,7 +74,6 @@ void main() {
 }
 )";
 
-// объёмные лучи от точки-источника
 static const char* RAYS = R"(
 #ifdef GL_ES
 precision mediump float;
@@ -118,6 +117,7 @@ uniform float u_saturation;
 uniform float u_contrast;
 uniform float u_protection;
 uniform float u_sharpness;
+uniform float u_sharpSize;
 uniform float u_vignette;
 uniform float u_flareAmount;
 uniform float u_raysAmount;
@@ -135,17 +135,17 @@ void main() {
         texture2D(u_tex, uv - ca).b);
 
     // резкость
-    vec3 around = (texture2D(u_tex, uv + vec2(u_step.x, 0.0)).rgb
-        + texture2D(u_tex, uv - vec2(u_step.x, 0.0)).rgb
-        + texture2D(u_tex, uv + vec2(0.0, u_step.y)).rgb
-        + texture2D(u_tex, uv - vec2(0.0, u_step.y)).rgb) * 0.25;
+    vec2 s = u_step * u_sharpSize;
+    vec3 around = (texture2D(u_tex, uv + vec2(s.x, 0.0)).rgb
+        + texture2D(u_tex, uv - vec2(s.x, 0.0)).rgb
+        + texture2D(u_tex, uv + vec2(0.0, s.y)).rgb
+        + texture2D(u_tex, uv - vec2(0.0, s.y)).rgb) * 0.25;
     col += (texture2D(u_tex, uv).rgb - around) * u_sharpness;
     col = clamp(mix(vec3(luma(col)), col, u_saturation), 0.0, 1.0);
 
     vec3 light = texture2D(u_glow, uv).rgb * u_intensity * 1.4;
     light += texture2D(u_flare, v_uv).rgb * u_flareAmount * 2.0;
     light += texture2D(u_rays, v_uv).rgb * u_raysAmount;
-    // защита от пересвета
     light *= 1.0 - u_protection * smoothstep(0.3, 1.0, luma(col));
 
     col = 1.0 - (1.0 - col) * exp(-light);
@@ -334,9 +334,9 @@ public:
         }
 
         float radius = setting("radius");
-        float spread = 0.42f + 0.058f * radius;
-        if (spread > 1.f) spread = 1.f;
+        float spread = radius <= 10.f ? 0.42f + 0.058f * radius : 1.f + (radius - 10.f) * 0.015f;
         float widen = radius > 3.f ? 1.f + (radius - 3.f) * 0.08f : 1.f;
+        if (widen > 1.6f) widen = 1.6f;
         ccGLBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_COLOR);
         for (int i = LEVELS - 1; i > 0; i--) {
             auto& in = m_levels[i];
@@ -362,7 +362,8 @@ public:
         ccGLBindTexture2D(m_scene);
         setStep(p, 1.f / m_width, 1.f / m_height);
         set(p, "u_intensity", setting("intensity"));
-        set(p, "u_refraction", setting("refraction"));
+        set(p, "u_refraction", Mod::get()->getSettingValue<bool>("refraction-enabled") ? setting("refraction") : 0.f);
+        set(p, "u_sharpSize", setting("sharp-size"));
         set(p, "u_aberration", setting("aberration"));
         set(p, "u_saturation", setting("saturation"));
         set(p, "u_contrast", setting("contrast"));
