@@ -334,9 +334,8 @@ public:
         }
 
         float radius = setting("radius");
-        float spread = radius <= 10.f ? 0.42f + 0.058f * radius : 1.f + (radius - 10.f) * 0.015f;
-        float widen = radius > 3.f ? 1.f + (radius - 3.f) * 0.08f : 1.f;
-        if (widen > 1.6f) widen = 1.6f;
+        float spread = 0.4f + 0.5f * sqrtf(radius / 30.f);
+        float widen = 1.f;
         ccGLBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_COLOR);
         for (int i = LEVELS - 1; i > 0; i--) {
             auto& in = m_levels[i];
