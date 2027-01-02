@@ -21,7 +21,7 @@
     "contrast": { "type": "float", "name": "Contrast", "default": 1.05, "min": 0.5, "max": 2.0, "control": { "slider": true } },
     "protection": { "type": "float", "name": "Highlight Protection", "default": 0.5, "min": 0.0, "max": 1.0, "control": { "slider": true } },
     "sharpness": { "type": "float", "name": "Sharpness", "default": 0.4, "min": 0.0, "max": 10
-     .0, "control": { "slider": true } },
+    .0, "control": { "slider": true } },
     "vignette": { "type": "float", "name": "Vignette", "default": 0.35, "min": 0.0, "max": 1.0, "control": { "slider": true } },
     "flare": { "type": "bool", "name": "Anamorphic Lens Flare", "default": true },
     "flare-intensity": { "type": "float", "name": "Flare Intensity", "default": 0.8, "min": 0.0, "max": 3.0, "control": { "slider": true } },
