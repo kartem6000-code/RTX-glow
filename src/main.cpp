@@ -12,7 +12,6 @@ void main() {
 }
 )";
 
-// выделяет яркие места
 static const char* BRIGHT = R"(
 #ifdef GL_ES
 precision mediump float;
@@ -33,7 +32,6 @@ void main() {
 }
 )";
 
-// мягкое размытие для уменьшения и увеличения
 static const char* BLUR = R"(
 #ifdef GL_ES
 precision mediump float;
@@ -56,7 +54,6 @@ void main() {
 }
 )";
 
-// горизонтальные полосы лens flare
 static const char* STREAK = R"(
 #ifdef GL_ES
 precision mediump float;
@@ -77,6 +74,33 @@ void main() {
 }
 )";
 
+// объёмные лучи от точки-источника
+static const char* RAYS = R"(
+#ifdef GL_ES
+precision mediump float;
+#endif
+varying vec2 v_uv;
+uniform sampler2D u_tex;
+uniform vec2 u_step;
+uniform float u_value;
+uniform float u_length;
+uniform float u_decay;
+void main() {
+    vec2 delta = (u_step - v_uv) * u_length / 48.0;
+    vec3 sum = vec3(0.0);
+    float w = 1.0;
+    float total = 0.0;
+    for (int i = 0; i < 48; i++) {
+        vec3 c = texture2D(u_tex, v_uv + delta * float(i)).rgb;
+        float peak = max(c.r, max(c.g, c.b));
+        sum += c * smoothstep(u_value, u_value + 0.3, peak) * w;
+        total += w;
+        w *= u_decay;
+    }
+    gl_FragColor = vec4(sum / total * 2.0, 1.0);
+}
+)";
+
 static const char* FINAL = R"(
 #ifdef GL_ES
 precision mediump float;
@@ -85,12 +109,18 @@ varying vec2 v_uv;
 uniform sampler2D u_tex;
 uniform sampler2D u_glow;
 uniform sampler2D u_flare;
+uniform sampler2D u_rays;
 uniform vec2 u_step;
 uniform float u_intensity;
 uniform float u_refraction;
 uniform float u_aberration;
 uniform float u_saturation;
+uniform float u_contrast;
+uniform float u_protection;
+uniform float u_sharpness;
+uniform float u_vignette;
 uniform float u_flareAmount;
+uniform float u_raysAmount;
 float luma(vec3 c) { return dot(c, vec3(0.299, 0.587, 0.114)); }
 void main() {
     vec2 d = u_step * 6.0;
@@ -103,10 +133,25 @@ void main() {
         texture2D(u_tex, uv + ca).r,
         texture2D(u_tex, uv).g,
         texture2D(u_tex, uv - ca).b);
+
+    // резкость
+    vec3 around = (texture2D(u_tex, uv + vec2(u_step.x, 0.0)).rgb
+        + texture2D(u_tex, uv - vec2(u_step.x, 0.0)).rgb
+        + texture2D(u_tex, uv + vec2(0.0, u_step.y)).rgb
+        + texture2D(u_tex, uv - vec2(0.0, u_step.y)).rgb) * 0.25;
+    col += (texture2D(u_tex, uv).rgb - around) * u_sharpness;
     col = clamp(mix(vec3(luma(col)), col, u_saturation), 0.0, 1.0);
+
     vec3 light = texture2D(u_glow, uv).rgb * u_intensity * 1.4;
     light += texture2D(u_flare, v_uv).rgb * u_flareAmount * 2.0;
-    gl_FragColor = vec4(1.0 - (1.0 - col) * exp(-light), 1.0);
+    light += texture2D(u_rays, v_uv).rgb * u_raysAmount;
+    // защита от пересвета
+    light *= 1.0 - u_protection * smoothstep(0.3, 1.0, luma(col));
+
+    col = 1.0 - (1.0 - col) * exp(-light);
+    col = (col - 0.5) * u_contrast + 0.5;
+    col *= 1.0 - u_vignette * smoothstep(0.25, 0.75, length(v_uv - 0.5));
+    gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 )";
 
@@ -128,16 +173,18 @@ static void makeTexture(GLuint& tex, int w, int h) {
 }
 
 class GlowNode : public CCNode {
-    static constexpr int LEVELS = 5;
+    static constexpr int LEVELS = 7;
     CCGLProgram* m_bright = nullptr;
     CCGLProgram* m_blur = nullptr;
     CCGLProgram* m_streak = nullptr;
+    CCGLProgram* m_rayProgram = nullptr;
     CCGLProgram* m_final = nullptr;
     GLuint m_scene = 0;
     int m_width = 0;
     int m_height = 0;
     Target m_levels[LEVELS];
     Target m_flare[2];
+    Target m_rays;
 
     static CCGLProgram* makeProgram(char const* frag) {
         auto program = new CCGLProgram();
@@ -159,12 +206,17 @@ class GlowNode : public CCNode {
         m_bright = makeProgram(BRIGHT);
         m_blur = makeProgram(BLUR);
         m_streak = makeProgram(STREAK);
+        m_rayProgram = makeProgram(RAYS);
         m_final = makeProgram(FINAL);
-        return m_bright && m_blur && m_streak && m_final;
+        return m_bright && m_blur && m_streak && m_rayProgram && m_final;
     }
 
     static void set(CCGLProgram* p, char const* name, float value) {
         p->setUniformLocationWith1f(p->getUniformLocationForName(name), value);
+    }
+
+    static void setUnit(CCGLProgram* p, char const* name, int unit) {
+        p->setUniformLocationWith1i(p->getUniformLocationForName(name), unit);
     }
 
     static void setStep(CCGLProgram* p, float x, float y) {
@@ -221,10 +273,12 @@ public:
     ~GlowNode() override {
         for (auto& t : m_levels) freeTarget(t);
         for (auto& t : m_flare) freeTarget(t);
+        freeTarget(m_rays);
         if (m_scene) ccGLDeleteTexture(m_scene);
         CC_SAFE_RELEASE(m_bright);
         CC_SAFE_RELEASE(m_blur);
         CC_SAFE_RELEASE(m_streak);
+        CC_SAFE_RELEASE(m_rayProgram);
         CC_SAFE_RELEASE(m_final);
     }
 
@@ -248,6 +302,7 @@ public:
                 resizeTarget(m_levels[i], m_width >> (i + 1), m_height >> (i + 1));
             }
             for (auto& t : m_flare) resizeTarget(t, m_width >> 2, m_height >> 2);
+            resizeTarget(m_rays, m_width >> 2, m_height >> 2);
         }
 
         glBindFramebuffer(GL_FRAMEBUFFER, screen);
@@ -269,12 +324,23 @@ public:
             pass(m_streak, m_flare[1].tex, m_flare[0], x * 28.f, 0.f, 0.f);
         }
 
-        float spread = 0.35f + 0.22f * setting("radius");
+        bool rays = Mod::get()->getSettingValue<bool>("rays");
+        if (rays) {
+            m_rayProgram->use();
+            set(m_rayProgram, "u_length", setting("rays-length"));
+            set(m_rayProgram, "u_decay", setting("rays-decay"));
+            pass(m_rayProgram, m_levels[1].tex, m_rays,
+                setting("rays-x"), setting("rays-y"), setting("rays-threshold"));
+        }
+
+        float radius = setting("radius");
+        float spread = 0.42f + 0.058f * radius;
         if (spread > 1.f) spread = 1.f;
+        float widen = radius > 3.f ? 1.f + (radius - 3.f) * 0.08f : 1.f;
         ccGLBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_COLOR);
         for (int i = LEVELS - 1; i > 0; i--) {
             auto& in = m_levels[i];
-            pass(m_blur, in.tex, m_levels[i - 1], 1.f / in.w, 1.f / in.h, spread);
+            pass(m_blur, in.tex, m_levels[i - 1], widen / in.w, widen / in.h, spread);
         }
 
         ccGLBlendFunc(GL_ONE, GL_ZERO);
@@ -283,12 +349,15 @@ public:
 
         auto p = m_final;
         p->use();
-        p->setUniformLocationWith1i(p->getUniformLocationForName("u_glow"), 1);
-        p->setUniformLocationWith1i(p->getUniformLocationForName("u_flare"), 2);
+        setUnit(p, "u_glow", 1);
+        setUnit(p, "u_flare", 2);
+        setUnit(p, "u_rays", 3);
         glActiveTexture(GL_TEXTURE1);
         glBindTexture(GL_TEXTURE_2D, m_levels[0].tex);
         glActiveTexture(GL_TEXTURE2);
         glBindTexture(GL_TEXTURE_2D, m_flare[0].tex);
+        glActiveTexture(GL_TEXTURE3);
+        glBindTexture(GL_TEXTURE_2D, m_rays.tex);
         glActiveTexture(GL_TEXTURE0);
         ccGLBindTexture2D(m_scene);
         setStep(p, 1.f / m_width, 1.f / m_height);
@@ -296,7 +365,12 @@ public:
         set(p, "u_refraction", setting("refraction"));
         set(p, "u_aberration", setting("aberration"));
         set(p, "u_saturation", setting("saturation"));
+        set(p, "u_contrast", setting("contrast"));
+        set(p, "u_protection", setting("protection"));
+        set(p, "u_sharpness", setting("sharpness"));
+        set(p, "u_vignette", setting("vignette"));
         set(p, "u_flareAmount", flare ? setting("flare-intensity") : 0.f);
+        set(p, "u_raysAmount", rays ? setting("rays-intensity") : 0.f);
         quad();
 
         ccGLBlendFunc(CC_BLEND_SRC, CC_BLEND_DST);
